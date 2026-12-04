@@ -1,0 +1,50 @@
+name: LineageOS mainline build (requires board port)
+run-name: LineageOS M302A — ${{ inputs.lunch_target }}
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_repository:
+        description: GitHub repository containing a complete repo local manifest (owner/repo)
+        required: true
+        type: string
+      manifest_commit:
+        description: Full 40-character commit SHA of the local manifest repository
+        required: true
+        type: string
+      lunch_target:
+        description: Lunch target supplied by the board port (must end in -userdebug)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: lineage-mainline-build
+  cancel-in-progress: false
+jobs:
+  build:
+    # Dedicated, disposable runner only; never run untrusted PR code here.
+    runs-on: [self-hosted, linux, x64, android-build]
+    timeout-minutes: 1440
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate build prerequisites
+        env:
+          MANIFEST_REPOSITORY: ${{ inputs.manifest_repository }}
+          MANIFEST_COMMIT: ${{ inputs.manifest_commit }}
+          LUNCH_TARGET: ${{ inputs.lunch_target }}
+        run: bash scripts/build-lineage.sh preflight
+      - name: Sync and build Android 13
+        env:
+          MANIFEST_REPOSITORY: ${{ inputs.manifest_repository }}
+          MANIFEST_COMMIT: ${{ inputs.manifest_commit }}
+          LUNCH_TARGET: ${{ inputs.lunch_target }}
+        run: bash scripts/build-lineage.sh build
+      - name: Upload build images (not a flashable USB image)
+        uses: actions/upload-artifact@v4
+        with:
+          name: m302a-experimental-images
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7
