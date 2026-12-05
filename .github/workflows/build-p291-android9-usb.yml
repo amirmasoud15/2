@@ -64,10 +64,26 @@ jobs:
       - name: Build pinned AMpack extractor
         run: |
           set -euo pipefail
-          git clone https://github.com/7Ji/ampack.git "$RUNNER_TEMP/ampack"
-          git -C "$RUNNER_TEMP/ampack" checkout "$AMPACK_COMMIT"
-          cargo build --release --manifest-path "$RUNNER_TEMP/ampack/Cargo.toml"
-          test -x "$AMPACK_BIN"
+          log="$RUNNER_TEMP/ampack-build.log"
+          set +e
+          {
+            git clone https://github.com/7Ji/ampack.git "$RUNNER_TEMP/ampack"
+            git -C "$RUNNER_TEMP/ampack" checkout "$AMPACK_COMMIT"
+            cargo build --release --manifest-path "$RUNNER_TEMP/ampack/Cargo.toml"
+            test -x "$AMPACK_BIN"
+          } >"$log" 2>&1
+          status=$?
+          cat "$log"
+          if [[ $status -ne 0 ]]; then
+            python3 - "$log" <<'PY'
+          import sys
+          from pathlib import Path
+          for line in Path(sys.argv[1]).read_text(errors="replace").splitlines()[-40:]:
+              escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=AMpack build detail::{escaped}")
+          PY
+            exit "$status"
+          fi
 
       - name: Assemble USB image
         run: |
