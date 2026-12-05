@@ -24,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      WORK_DIR: ${{ runner.temp }}/p291-android9-usb-work
-      OUTPUT_DIR: ${{ runner.temp }}/p291-android9-usb-output
-      FIRMWARE_IMAGE: ${{ runner.temp }}/p291-firmware.img
-      AMPACK_BIN: ${{ runner.temp }}/ampack/target/release/ampack
+      WORK_DIR: /tmp/p291-android9-usb-work
+      OUTPUT_DIR: ${{ github.workspace }}/out/p291-android9-usb-output
+      FIRMWARE_IMAGE: /tmp/p291-firmware.img
+      AMPACK_BIN: /tmp/ampack/target/release/ampack
       FIRMWARE_URL: https://github.com/ophub/kernel/releases/download/tools/android_tv_mgv2000-s905l3b_and_hg680-lc-s905l3_v9.tar.xz
       FIRMWARE_ARCHIVE_SHA256: d5854687c8241e57769019497745b38019b7a6d3cab2be7cf06d918474cbda8e
       AMPACK_COMMIT: 46066067b2b06c387df14243e301742644aa77a1
@@ -89,7 +89,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: P291-Android9-ARM64-USB-test-image
-          path: ${{ runner.temp }}/p291-android9-usb-output/**
+          path: ${{ github.workspace }}/out/p291-android9-usb-output/**
           compression-level: 0
           if-no-files-found: error
           retention-days: 30
