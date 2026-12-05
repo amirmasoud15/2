@@ -1,0 +1,129 @@
+name: Build P291 Android 9 ARM64 USB test image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/95e63d2c-2
+    paths:
+      - .github/workflows/build-p291-android9-usb.yml
+      - scripts/p291-usb-image/**
+      - artifacts/p291_lineage_arm64_usb_test.zip
+      - artifacts/README-P291-Android9-USB-image.md
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p291-android9-usb-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-usb-image:
+    name: Assemble USB-only Android 9 test disk
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      WORK_DIR: /tmp/p291-android9-usb-work
+      OUTPUT_DIR: ${{ github.workspace }}/out/p291-android9-usb-output
+      FIRMWARE_IMAGE: /tmp/p291-firmware.img
+      AMPACK_BIN: /tmp/ampack/target/release/ampack
+      FIRMWARE_URL: https://github.com/ophub/kernel/releases/download/tools/android_tv_mgv2000-s905l3b_and_hg680-lc-s905l3_v9.tar.xz
+      FIRMWARE_ARCHIVE_SHA256: d5854687c8241e57769019497745b38019b7a6d3cab2be7cf06d918474cbda8e
+      AMPACK_COMMIT: 46066067b2b06c387df14243e301742644aa77a1
+      CARGO_BUILD_JOBS: 1
+      CARGO_TERM_COLOR: never
+
+    steps:
+      - name: Check out this branch
+        uses: actions/checkout@v4
+
+      - name: Install image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            device-tree-compiler dosfstools e2fsprogs util-linux xz-utils unzip
+          python3 --version
+          dtc --version
+          command -v fdtget
+          command -v fdtput
+          losetup --version
+
+      - name: Run parser and layout tests
+        run: python3 scripts/p291-usb-image/test_image_tools.py
+
+      - name: Set up Rust for AMpack
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+
+      - name: Download and verify public Android 9 base firmware
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/p291-android9-base.tar.xz"
+          curl --fail --location --retry 3 --retry-delay 2 "$FIRMWARE_URL" --output "$archive"
+          printf '%s  %s\n' "$FIRMWARE_ARCHIVE_SHA256" "$archive" | sha256sum --check --strict
+          python3 scripts/p291-usb-image/extract_firmware_image.py "$archive" "$FIRMWARE_IMAGE"
+
+      - name: Build pinned AMpack extractor
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/ampack-build.log"
+          set +e
+          {
+            ampack_src="${AMPACK_BIN%/target/release/ampack}"
+            git clone https://github.com/7Ji/ampack.git "$ampack_src"
+            git -C "$ampack_src" checkout "$AMPACK_COMMIT"
+            cargo build --release --manifest-path "$ampack_src/Cargo.toml"
+            test -x "$AMPACK_BIN"
+          } >"$log" 2>&1
+          status=$?
+          cat "$log"
+          diag="$GITHUB_WORKSPACE/out/p291-build-diagnostics"
+          mkdir -p "$diag"
+          cp "$log" "$diag/ampack-build.log"
+          if [[ $status -ne 0 ]]; then
+            python3 - "$log" <<'PY'
+          import sys
+          from pathlib import Path
+          tail = Path(sys.argv[1]).read_text(errors="replace").splitlines()[-40:]
+          escaped = " | ".join(tail).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=AMpack build failed::{escaped}")
+          PY
+            exit "$status"
+          fi
+          rm -rf "$diag"
+
+      - name: Assemble USB image
+        run: |
+          set -euo pipefail
+          sudo --preserve-env=WORK_DIR,OUTPUT_DIR,FIRMWARE_IMAGE,AMPACK_BIN \
+            bash scripts/p291-usb-image/build_usb_image.sh
+          sudo chown -R "$(id -u):$(id -g)" "$OUTPUT_DIR"
+          image="$OUTPUT_DIR/P291-Android9-ARM64-USB.img"
+          test -s "$image"
+          xz -T0 -1 --keep "$image"
+          (cd "$OUTPUT_DIR" && sha256sum P291-Android9-ARM64-USB.img.xz > P291-Android9-ARM64-USB.img.xz.sha256)
+          rm -f "$image"
+          cp artifacts/README-P291-Android9-USB-image.md "$OUTPUT_DIR/README.md"
+          echo "Compressed test image:"
+          ls -lh "$OUTPUT_DIR/P291-Android9-ARM64-USB.img.xz"
+          cat "$OUTPUT_DIR/P291-Android9-ARM64-USB.img.xz.sha256"
+
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: P291-Android9-build-diagnostics
+          path: |
+            ${{ github.workspace }}/out/p291-android9-usb-output/P291-USB-BUILD-REPORT.json
+            ${{ github.workspace }}/out/p291-build-diagnostics/**
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload flashable image and build report
+        uses: actions/upload-artifact@v4
+        with:
+          name: P291-Android9-ARM64-USB-test-image
+          path: ${{ github.workspace }}/out/p291-android9-usb-output/**
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
