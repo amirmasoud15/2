@@ -15,7 +15,7 @@ Pinned archive SHA-256: `d5854687c8241e57769019497745b38019b7a6d3cab2be7cf06d918
 
 ## Important limits and safe use
 
-This is a **test image**, not a recovery/update ZIP and not an eMMC installer. Write the image to a separate USB drive of at least 4 GB with balenaEtcher or a comparable disk-imaging tool; this erases the selected USB drive. Do not copy the `.img.xz` file onto a formatted USB. On Windows, do not accept prompts to format the ext4 partitions. For the first test, connect only this USB storage device so its Linux name remains `/dev/block/sda`.
+This is a **test image**, not a recovery/update ZIP and not an eMMC installer. Write the image to a separate USB drive with capacity at least equal to `image_bytes` in `P291-USB-partition-layout.json`; writing erases the selected USB drive. Use balenaEtcher or a comparable disk-imaging tool. Do not copy the `.img.xz` file onto a formatted USB. On Windows, do not accept prompts to format the ext4 partitions. For the first test, connect only this USB storage device so its Linux name remains `/dev/block/sda`.
 
 Use only the device's `recovery_from_udisk` USB-recovery path. Do not use Amlogic USB Burning Tool, `update`, `aml_sdc_burn.ini`, or any install/flash option. `aml_autoscript` loads files from USB and invokes `bootm`; it contains no eMMC write, `saveenv`, or bootloader-update command. The script does not install the kernel or system on eMMC. Before making the disk image, the build requires an actual `/data` fstab entry to be redirected to USB `/dev/block/sda9`; it stops and withholds the image if it cannot confirm this. A failed run may provide a `P291-Android9-build-diagnostics` artifact containing the fstab report, but that report is not a bootable image.
 

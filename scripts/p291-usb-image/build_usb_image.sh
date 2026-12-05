@@ -125,7 +125,7 @@ cp "$WORK/reports/P291-USB-BUILD-REPORT.json" "$OUT/P291-USB-BUILD-REPORT.json"
 cat > "$WORK/boot/README.fa.txt" <<'EOF'
 P291 / S905L3 / 2GB — تصویر آزمایشی بوت USB با Android 9 و کرنل ARM64
 
-این تصویر برای نوشتن روی یک USB جداگانه است، نه روی حافظهٔ داخلی دستگاه. با balenaEtcher یا ابزار مشابه، فایل P291-Android9-ARM64-USB.img.xz را روی USB با ظرفیت حداقل 4GB بنویس؛ این کار USB را کامل پاک می‌کند. هنگام تست، فقط همین USB را به دستگاه وصل کن. تصویر دارای پارتیشن FAT32 بوت و پارتیشن‌های ext4 سیستم Android است؛ فایل‌کپی ساده جایگزین نوشتن image نیست.
+این تصویر برای نوشتن روی یک USB جداگانه است، نه روی حافظهٔ داخلی دستگاه. با balenaEtcher یا ابزار مشابه، فایل P291-Android9-ARM64-USB.img.xz را روی USB بنویس؛ ظرفیت USB باید دست‌کم برابر مقدار image_bytes در P291-USB-partition-layout.json باشد و این کار USB را کامل پاک می‌کند. هنگام تست، فقط همین USB را به دستگاه وصل کن. تصویر دارای پارتیشن FAT32 بوت و پارتیشن‌های ext4 سیستم Android است؛ فایل‌کپی ساده جایگزین نوشتن image نیست.
 
 بوت فقط باید از مسیر recovery_from_udisk که در محیط بوت‌لودر شاخهٔ 22 دیده شده انجام شود؛ این مسیر روی سخت‌افزار آزمایش نشده است. دستگاه را با USB وصل و با روش معمول دکمهٔ Reset/Update وارد USB recovery کن. گزینهٔ Update، Amlogic USB Burning Tool، فایل aml_sdc_burn.ini یا هر ابزار نصب/فلش را اجرا نکن. اسکریپت AML داخل تصویر فقط از USB فایل می‌خواند و bootm را صدا می‌زند؛ فرمان نوشتن eMMC یا تغییر bootloader/env ندارد.
 
