@@ -2,7 +2,7 @@
 
 `p291_lineage_arm64_usb_test.zip` is an experimental, USB-only boot test kit for the Amlogic S905L3 / P291 2 GB device. It was created from the LineageOS Amlogic 4.9 kernel source and uses the stock Android 9 ramdisk plus the P291 2 GB DTB extracted from branch `22`.
 
-**This is not a LineageOS ROM and not a recovery-flashable/update ZIP.** Extract the contents to the root of a FAT32 USB drive. The included `aml_autoscript` is designed for the existing U-Boot `recovery_from_udisk` path; it only loads the kernel, ramdisk and DTB from USB, then runs `bootm`. It contains no eMMC write, `saveenv`, USB-burning or bootloader-flash command. Do not add `aml_sdc_burn.ini` or use USB Burning Tool.
+**This is not a LineageOS ROM and not a recovery-flashable/update ZIP.** It remains a kernel-only test kit and does not include `system` or `vendor`. For the separate experimental full Android 9 USB disk image, use the GitHub Actions workflow `.github/workflows/build-p291-android9-usb.yml` and read `README-P291-Android9-USB-image.md`. Extract the contents to the root of a FAT32 USB drive. The included `aml_autoscript` is designed for the existing U-Boot `recovery_from_udisk` path; it only loads the kernel, ramdisk and DTB from USB, then runs `bootm`. It contains no eMMC write, `saveenv`, USB-burning or bootloader-flash command. Do not add `aml_sdc_burn.ini` or use USB Burning Tool.
 
 The stock Android 9 ramdisk may mount and write to the existing eMMC `userdata` during normal Android startup, even though this package does not install the kernel or ROM to eMMC. The system/vendor partitions and proprietary modules remain the stock ones. Wi-Fi, Bluetooth, GPU, HDMI, audio and video decoding are not validated.
 
