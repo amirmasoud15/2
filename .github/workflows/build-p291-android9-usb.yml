@@ -69,9 +69,10 @@ jobs:
           log="$RUNNER_TEMP/ampack-build.log"
           set +e
           {
-            git clone https://github.com/7Ji/ampack.git "$RUNNER_TEMP/ampack"
-            git -C "$RUNNER_TEMP/ampack" checkout "$AMPACK_COMMIT"
-            cargo build --release --manifest-path "$RUNNER_TEMP/ampack/Cargo.toml"
+            ampack_src="${AMPACK_BIN%/target/release/ampack}"
+            git clone https://github.com/7Ji/ampack.git "$ampack_src"
+            git -C "$ampack_src" checkout "$AMPACK_COMMIT"
+            cargo build --release --manifest-path "$ampack_src/Cargo.toml"
             test -x "$AMPACK_BIN"
           } >"$log" 2>&1
           status=$?
