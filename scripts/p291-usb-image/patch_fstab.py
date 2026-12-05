@@ -59,6 +59,28 @@ def rewrite_twrp(parts: list[str]) -> tuple[list[str], str] | None:
     return parts, key
 
 
+def inspect_data_entries(lines: list[str]) -> list[dict[str, object]]:
+    """Report every /data record, including entries in an unknown syntax."""
+    entries: list[dict[str, object]] = []
+    for line_number, line in enumerate(lines, 1):
+        body = line.partition("#")[0]
+        parts = body.split()
+        if not any(mount_key(part) == "/data" for part in parts):
+            continue
+        if len(parts) >= 3 and mount_key(parts[1]) == "/data":
+            device, syntax = parts[0], "android"
+        elif len(parts) >= 3 and mount_key(parts[0]) == "/data":
+            device, syntax = parts[2], "twrp"
+        else:
+            device, syntax = None, "unrecognized"
+        entries.append({"line": line_number, "device": device, "syntax": syntax})
+    return entries
+
+
+def data_entries_are_usb(entries: list[dict[str, object]]) -> bool:
+    return bool(entries) and all(entry.get("device") == USB_BY_MOUNT["/data"] for entry in entries)
+
+
 def patch_file(path: Path) -> tuple[list[str], list[str]]:
     original = path.read_text(encoding="utf-8", errors="replace")
     output: list[str] = []
@@ -104,15 +126,19 @@ def main() -> None:
 
     report: dict[str, object] = {"usb_device": "/dev/block/sda", "changed_files": [], "mounts_redirected": []}
     changed_mounts: set[str] = set()
+    data_entries: list[dict[str, object]] = []
     candidates = sorted(p for p in args.root.rglob("*") if p.is_file() and "fstab" in p.name.lower())
     for path in candidates:
-        changed, _ = patch_file(path)
+        changed, output = patch_file(path)
         if changed:
             report["changed_files"].append(str(path.relative_to(args.root)))
             changed_mounts.update(changed)
+        for entry in inspect_data_entries(output):
+            data_entries.append({"file": str(path.relative_to(args.root)), **entry})
     report["mounts_redirected"] = sorted(changed_mounts)
     report["fstab_files_found"] = [str(p.relative_to(args.root)) for p in candidates]
-    report["data_redirected"] = "/data" in changed_mounts
+    report["data_fstab_entries"] = data_entries
+    report["data_redirected"] = data_entries_are_usb(data_entries)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

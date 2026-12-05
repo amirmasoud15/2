@@ -31,6 +31,8 @@ jobs:
       FIRMWARE_URL: https://github.com/ophub/kernel/releases/download/tools/android_tv_mgv2000-s905l3b_and_hg680-lc-s905l3_v9.tar.xz
       FIRMWARE_ARCHIVE_SHA256: d5854687c8241e57769019497745b38019b7a6d3cab2be7cf06d918474cbda8e
       AMPACK_COMMIT: 46066067b2b06c387df14243e301742644aa77a1
+      CARGO_BUILD_JOBS: 1
+      CARGO_TERM_COLOR: never
 
     steps:
       - name: Check out this branch
@@ -74,16 +76,20 @@ jobs:
           } >"$log" 2>&1
           status=$?
           cat "$log"
+          diag="$GITHUB_WORKSPACE/out/p291-build-diagnostics"
+          mkdir -p "$diag"
+          cp "$log" "$diag/ampack-build.log"
           if [[ $status -ne 0 ]]; then
             python3 - "$log" <<'PY'
           import sys
           from pathlib import Path
-          for line in Path(sys.argv[1]).read_text(errors="replace").splitlines()[-40:]:
-              escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-              print(f"::error title=AMpack build detail::{escaped}")
+          tail = Path(sys.argv[1]).read_text(errors="replace").splitlines()[-40:]
+          escaped = " | ".join(tail).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=AMpack build failed::{escaped}")
           PY
             exit "$status"
           fi
+          rm -rf "$diag"
 
       - name: Assemble USB image
         run: |
@@ -100,6 +106,17 @@ jobs:
           echo "Compressed test image:"
           ls -lh "$OUTPUT_DIR/P291-Android9-ARM64-USB.img.xz"
           cat "$OUTPUT_DIR/P291-Android9-ARM64-USB.img.xz.sha256"
+
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: P291-Android9-build-diagnostics
+          path: |
+            ${{ github.workspace }}/out/p291-android9-usb-output/P291-USB-BUILD-REPORT.json
+            ${{ github.workspace }}/out/p291-build-diagnostics/**
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload flashable image and build report
         uses: actions/upload-artifact@v4

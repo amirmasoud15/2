@@ -78,16 +78,26 @@ for partition in system vendor product odm; do
   umount "$mountpoint"
 done
 
-python3 - "$WORK/reports" <<'PY'
+python3 - "$WORK/reports" "$OUT" <<'PY'
 import json, sys
 from pathlib import Path
 root=Path(sys.argv[1])
+out=Path(sys.argv[2])
 redirected=set()
 files={}
+data_entries=[]
+data_reports=[]
 for path in sorted(root.glob("*-fstab.json")):
     report=json.loads(path.read_text())
     redirected.update(report.get("mounts_redirected", []))
+    entries=report.get("data_fstab_entries", [])
+    data_entries.extend(entries)
+    if entries:
+        data_reports.append(report.get("data_redirected", False))
     files[path.name]=report
+safe_data=bool(data_entries) and all(
+    entry.get("device") == "/dev/block/sda9" for entry in data_entries
+) and all(data_reports)
 result={
     "android_firmware": "HG680-LC/MGV2000/P291 Android 9 public candidate",
     "system_fstab_from_dtb": {
@@ -96,16 +106,21 @@ result={
     },
     "partition_fstab_reports": files,
     "mounts_redirected_in_partition_fstabs": sorted(redirected),
-    "data_redirected_to_usb": "/data" in redirected,
+    "data_fstab_entries": data_entries,
+    "data_redirected_to_usb": safe_data,
     "physical_boot_tested": False
 }
-(root/"P291-USB-BUILD-REPORT.json").write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
+serialized=json.dumps(result, indent=2)+"\n"
+(root/"P291-USB-BUILD-REPORT.json").write_text(serialized, encoding="utf-8")
+out.mkdir(parents=True, exist_ok=True)
+(out/"P291-USB-BUILD-REPORT.json").write_text(serialized, encoding="utf-8")
 print("Redirected fstab mount points:", ", ".join(sorted(redirected)) or "none")
-print("data_redirected_to_usb:", result["data_redirected_to_usb"])
-if not result["data_redirected_to_usb"]:
-    print("WARNING: no /data fstab entry was redirected in the extracted partitions; Android may use existing eMMC userdata.")
+print("data_redirected_to_usb:", safe_data)
+if not safe_data:
+    raise SystemExit("FAIL-CLOSED: every discovered /data fstab entry must target USB /dev/block/sda9; refusing to create an image that could mount eMMC userdata.")
 PY
 cp "$WORK/reports/P291-USB-BUILD-REPORT.json" "$WORK/boot/P291-USB-BUILD-REPORT.json"
+cp "$WORK/reports/P291-USB-BUILD-REPORT.json" "$OUT/P291-USB-BUILD-REPORT.json"
 
 cat > "$WORK/boot/README.fa.txt" <<'EOF'
 P291 / S905L3 / 2GB — تصویر آزمایشی بوت USB با Android 9 و کرنل ARM64
@@ -114,7 +129,7 @@ P291 / S905L3 / 2GB — تصویر آزمایشی بوت USB با Android 9 و �
 
 بوت فقط باید از مسیر recovery_from_udisk که در محیط بوت‌لودر شاخهٔ 22 دیده شده انجام شود؛ این مسیر روی سخت‌افزار آزمایش نشده است. دستگاه را با USB وصل و با روش معمول دکمهٔ Reset/Update وارد USB recovery کن. گزینهٔ Update، Amlogic USB Burning Tool، فایل aml_sdc_burn.ini یا هر ابزار نصب/فلش را اجرا نکن. اسکریپت AML داخل تصویر فقط از USB فایل می‌خواند و bootm را صدا می‌زند؛ فرمان نوشتن eMMC یا تغییر bootloader/env ندارد.
 
-پارتیشن‌های system/vendor/product/odm داخل تصویر از firmware عمومی Android 9 برای خانوادهٔ HG680-LC / MGV2000 / P291 هستند؛ این firmware ABI اندروید ۳۲بیتی armeabi-v7a اعلام می‌کند. ramdisk از boot.img اصلی P291 شاخهٔ 22 گرفته شده و کرنل AArch64 از سورس LineageOS Amlogic 4.9 با CONFIG_COMPAT ساخته شده است. این یک بیلد کامل LineageOS نیست. پارتیشن data روی USB قرار دارد اگر fstab آن در تصویر قابل redirect بوده باشد؛ در غیر این صورت Android ممکن است برای userdata به eMMC دستگاه دسترسی داشته باشد.
+پارتیشن‌های system/vendor/product/odm داخل تصویر از firmware عمومی Android 9 برای خانوادهٔ HG680-LC / MGV2000 / P291 هستند؛ این firmware ABI اندروید ۳۲بیتی armeabi-v7a اعلام می‌کند. ramdisk از boot.img اصلی P291 شاخهٔ 22 گرفته شده و کرنل AArch64 از سورس LineageOS Amlogic 4.9 با CONFIG_COMPAT ساخته شده است. این یک بیلد کامل LineageOS نیست. بیلد فقط زمانی ادامه می‌یابد که fstab پارتیشن /data با موفقیت به /dev/block/sda9 روی USB redirect شده باشد؛ در غیر این صورت ساخت تصویر با خطای fail-closed متوقف می‌شود و image تولید نمی‌شود.
 
 مهم: سازگاری این firmware عمومی با همین نمونهٔ P291، پشتیبانی U-Boot دستگاه از کرنل ARM64، و راه‌اندازی واقعی Android روی سخت‌افزار هنوز تأیید نشده است. احتمال بوت‌لوپ یا نبودن Wi-Fi/صدا/ویدئو وجود دارد. در صورت خطا، USB را جدا و دستگاه را خاموش/روشن کن؛ هیچ تضمینی برای بوت موفق داده نمی‌شود. برای لاگ اولیه از UART با 115200 8N1 استفاده کن.
 

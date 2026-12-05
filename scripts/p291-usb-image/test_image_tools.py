@@ -94,13 +94,26 @@ class FstabTests(unittest.TestCase):
                 "/dev/block/system /system ext4 ro wait\n",
                 encoding="utf-8",
             )
-            changed, _ = patchmod.patch_file(fstab)
+            changed, output = patchmod.patch_file(fstab)
             text = fstab.read_text(encoding="utf-8")
             self.assertIn("/dev/block/sda9 /data ext4", text)
             self.assertNotIn("forceencrypt", text)
             self.assertIn("/dev/block/sda5 /system ext4", text)
             self.assertIn("/data", changed)
             self.assertIn("/system", changed)
+            entries = patchmod.inspect_data_entries(output)
+            self.assertEqual(entries[0]["device"], "/dev/block/sda9")
+            self.assertTrue(patchmod.data_entries_are_usb(entries))
+
+    def test_fstab_data_guard_rejects_missing_or_unsafe_entries(self):
+        self.assertFalse(patchmod.data_entries_are_usb([]))
+        unsafe = patchmod.inspect_data_entries([
+            "/dev/block/sda9 /data ext4 rw wait\n",
+            "/dev/block/mmcblk0p12 /data ext4 rw wait\n",
+        ])
+        self.assertFalse(patchmod.data_entries_are_usb(unsafe))
+        unknown = patchmod.inspect_data_entries(["/data unsupported-format\n"])
+        self.assertFalse(patchmod.data_entries_are_usb(unknown))
 
     def test_create_mbr_layout_for_ext4_inputs(self):
         with tempfile.TemporaryDirectory() as temp:
